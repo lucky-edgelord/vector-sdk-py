@@ -3963,9 +3963,9 @@ dependencies = [
 
 [[package]]
 name = "nostr-connect"
-version = "0.45.2"
+version = "0.45.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5dcb124b932705c146e3e7e61d1b4d2c63720434422ed191a550228d04149555"
+checksum = "94ee36143dc6389b6f00a5bb72e5804e9d0a81e19795e96cd0af4abb76e57398"
 dependencies = [
  "async-utility",
  "futures-core",
@@ -7997,9 +7997,9 @@ dependencies = [
 
 [[package]]
 name = "vector-core"
-version = "0.13.0"
+version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d1b50de53d143cd34ebf0f1d535c06ecd3e3ef2088bdeb1fac4c358121788d60"
+checksum = "18a6d418fe724de2b68502f52a1e4e9d7af062621ce57be21dfd6be1a335f2e2"
 dependencies = [
  "aes 0.9.4",
  "argon2",
