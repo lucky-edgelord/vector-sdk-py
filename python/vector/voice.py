@@ -252,8 +252,9 @@ class Visualizer:
     """A MilkDrop-style visualizer shown as the bot's camera. Whatever the voice client plays drives it,
     in time with what listeners hear. Names of the presets: :func:`visualizer_presets`."""
 
-    def __init__(self, native_call: Any, preset: str):
+    def __init__(self, native_call: Any, preset: str, owner: Any = None):
         self._call = native_call
+        self._owner = owner
         self.preset = preset
 
     def set_preset(self, preset: Any) -> str:
@@ -271,6 +272,8 @@ class Visualizer:
 
     def stop(self) -> None:
         self._call.stop_visualizer()
+        if self._owner is not None and getattr(self._owner, "visualizer", None) is self:
+            self._owner.visualizer = None        # a stopped visualizer is forgotten, so play(visualizer=True) starts anew
 
 
 def visualizer_presets() -> List[str]:
@@ -388,7 +391,7 @@ class VoiceClient(VoiceProtocol):
         """Show a MilkDrop-style visualizer as the bot's camera. From then on whatever this voice client
         plays (``play``, ``say``, ``say_stereo``) drives it, in time with what listeners hear."""
         name = await self._call.start_visualizer(width, height, None if preset is None else str(preset), screen)
-        self.visualizer = Visualizer(self._call, name)
+        self.visualizer = Visualizer(self._call, name, self)
         return self.visualizer
 
     async def start_camera(self, width: int, height: int, *, screen: bool = False) -> Camera:
