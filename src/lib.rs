@@ -40,6 +40,9 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add_function(wrap_pyfunction!(voice::tone, m)?)?;
         m.add_function(wrap_pyfunction!(voice::level, m)?)?;
         m.add_function(wrap_pyfunction!(voice::decode_with_ffmpeg, m)?)?;
+        m.add_function(wrap_pyfunction!(voice::decode_stereo_with_ffmpeg, m)?)?;
+        m.add("MAX_KBPS", vector_sdk::voice::MAX_KBPS)?;
+        m.add("DEFAULT_KBPS", vector_sdk::voice::DEFAULT_KBPS)?;
         m.add("SAMPLE_RATE", voice::SAMPLE_RATE)?;
         m.add("FRAME", voice::FRAME)?;
         #[cfg(feature = "whisper")]

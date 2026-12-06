@@ -215,7 +215,10 @@ async for member, pcm in vc.utterances():       # bots can listen, per speaker
     print(member, await transcriber.transcribe(pcm))
 ```
 
-Audio is 48 kHz mono 16-bit PCM bytes. `vc.say(pcm)`, `vc.hush()`, `vc.listen()`, `vector.Utterances`,
+Audio is 48 kHz 16-bit PCM bytes. What the bot hears arrives per speaker in mono; what it says can be mono
+(`vc.say(pcm)`) or stereo (`vc.say_stereo(pcm)`, left and right interleaved). `FFmpegPCMAudio` decodes files in stereo,
+and `vc.play(source, bitrate=128)` sets the Opus bitrate (default 128 kbit/s for `play`; up to 320 with
+`vc.set_bitrate(kbps)`; a call starts at 64, which suits speech). `vc.hush()`, `vc.listen()`, `vector.Utterances`,
 `vector.Transcriber("ggml-base.en.bin")` (whisper build), and `on_voice_state_update` with `self_video` / `self_stream` are all available.
 
 ### Video: a camera or a shared screen
