@@ -10,6 +10,12 @@ mod bot;
 mod convert;
 #[cfg(feature = "voice")]
 mod voice;
+
+/// Enter the SDK's Tokio runtime. Plain (non-async) methods run on Python's own thread, and much
+/// of the SDK (ending a video share, publishing a setting) spawns tasks, which needs the runtime.
+pub(crate) fn rt() -> tokio::runtime::EnterGuard<'static> {
+    pyo3_async_runtimes::tokio::get_runtime().enter()
+}
 #[cfg(feature = "xdc")]
 mod xdc;
 

@@ -323,32 +323,40 @@ impl NativeBot {
 
     #[getter]
     fn npub(&self) -> String {
+        let _rt = crate::rt();
         self.bot.npub().to_string()
     }
 
     fn subscription_ready(&self) -> bool {
+        let _rt = crate::rt();
         self.bot.subscription_ready()
     }
 
     /// Every Blossom server and whether it's on.
     fn blossom_servers(&self) -> Json {
+        let _rt = crate::rt();
         Json(crate::blossom::list())
     }
     /// The Blossom servers uploads try, in order.
     fn blossom_enabled(&self) -> Vec<String> {
+        let _rt = crate::rt();
         crate::blossom::enabled()
     }
     fn add_blossom_server(&self, url: &str) -> PyResult<String> {
+        let _rt = crate::rt();
         crate::blossom::add(url).map_err(PyValueError::new_err)
     }
     fn remove_blossom_server(&self, url: &str) -> PyResult<bool> {
+        let _rt = crate::rt();
         crate::blossom::remove(url).map_err(PyValueError::new_err)
     }
     #[pyo3(signature = (urls, keep_defaults = false))]
     fn set_blossom_servers(&self, urls: Vec<String>, keep_defaults: bool) -> PyResult<Vec<String>> {
+        let _rt = crate::rt();
         crate::blossom::set(&urls, keep_defaults).map_err(PyValueError::new_err)
     }
     fn reset_blossom_servers(&self) -> PyResult<Vec<String>> {
+        let _rt = crate::rt();
         crate::blossom::reset().map_err(PyValueError::new_err)
     }
 
@@ -383,6 +391,7 @@ impl NativeBot {
 
     /// Stop the listener started by `start()` (without logging out).
     fn stop(&self) {
+        let _rt = crate::rt();
         self.shutdown.notify_one();
     }
 
@@ -404,6 +413,7 @@ impl NativeBot {
     /// `(name, type, description, required, choices)` with type one of
     /// `string|int|number|flag|user|choice`. Invocations arrive as `{"type": "command", …}` events.
     fn register_command(&self, name: String, description: String, args: Vec<(String, String, String, bool, Vec<String>)>) -> PyResult<()> {
+        let _rt = crate::rt();
         validate_command(&name, &description, &args).map_err(|e| PyValueError::new_err(format!("invalid command /{name}: {e}")))?;
         let mut b = self.bot.command(&name, &description);
         let mut kinds = Vec::new();
@@ -453,6 +463,7 @@ impl NativeBot {
     // ======================================================================================
 
     fn pending_invites(&self) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.bot.pending_invites().map(|v| json_of(&v)).map_err(err)
     }
 
@@ -589,10 +600,12 @@ impl NativeBot {
     }
 
     fn emoji_packs(&self) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.bot.emoji_packs().map(|p| json_of(&p)).map_err(err)
     }
 
     fn emojis(&self) -> Json {
+        let _rt = crate::rt();
         json_of(&self.bot.emojis())
     }
 
@@ -618,12 +631,14 @@ impl NativeBot {
 
     /// "dm" or "community", as the SDK would auto-detect `id`.
     fn channel_kind(&self, id: String) -> &'static str {
+        let _rt = crate::rt();
         if self.bot.channel(id).is_dm() { "dm" } else { "community" }
     }
 
     /// The Community id a channel belongs to, if any.
     #[pyo3(signature = (id, kind=None))]
     fn channel_community(&self, id: String, kind: Option<String>) -> Option<String> {
+        let _rt = crate::rt();
         self.ch(id, kind.as_deref()).community().map(|c| c.id().to_string())
     }
 
@@ -710,6 +725,7 @@ impl NativeBot {
     }
 
     fn channel_info(&self, id: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.ch(id, Some("community")).info().map(|i| json_of(&i)).map_err(err)
     }
 
@@ -746,6 +762,7 @@ impl NativeBot {
     }
 
     fn channel_overwrites(&self, id: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         let o = self.ch(id, Some("community")).overwrites().map_err(err)?;
         Ok(Json(Value::Array(
             o.iter()
@@ -777,10 +794,12 @@ impl NativeBot {
     }
 
     fn channel_permissions_of(&self, id: String, npub: String) -> PyResult<u64> {
+        let _rt = crate::rt();
         self.ch(id, Some("community")).permissions_of(&npub).map(|p| p.0).map_err(err)
     }
 
     fn channel_pins(&self, id: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         let pins = self.ch(id, Some("community")).pins().map_err(err)?;
         Ok(Json(Value::Array(
             pins.iter().map(|p| json!({"message_id": p.message_id, "author": p.author, "content": p.content, "at_ms": p.at_ms})).collect(),
@@ -807,18 +826,22 @@ impl NativeBot {
     }
 
     fn community_description(&self, community_id: String) -> Option<String> {
+        let _rt = crate::rt();
         self.bot.community(community_id).description()
     }
 
     fn community_owner(&self, community_id: String) -> Option<String> {
+        let _rt = crate::rt();
         self.bot.community(community_id).owner()
     }
 
     fn community_admins(&self, community_id: String) -> PyResult<Vec<String>> {
+        let _rt = crate::rt();
         self.bot.community(community_id).admins().map_err(err)
     }
 
     fn community_capabilities(&self, community_id: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.bot.community(community_id).capabilities().map(Json).map_err(err)
     }
 
@@ -838,10 +861,12 @@ impl NativeBot {
     }
 
     fn community_channel_infos(&self, community_id: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.bot.community(community_id).channel_infos().map(|v| json_of(&v)).map_err(err)
     }
 
     fn community_primary_channel(&self, community_id: String) -> Option<String> {
+        let _rt = crate::rt();
         self.bot.community(community_id).primary_channel().map(|c| c.id().to_string())
     }
 
@@ -886,10 +911,12 @@ impl NativeBot {
     }
 
     fn community_channel_members(&self, community_id: String, channel_id: String) -> Vec<String> {
+        let _rt = crate::rt();
         self.bot.community(community_id).channel_members(&channel_id).iter().map(|m| m.npub().to_string()).collect()
     }
 
     fn community_channel_access(&self, community_id: String, channel_id: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.bot.community(community_id).channel_access(&channel_id).map(Json).map_err(err)
     }
 
@@ -899,6 +926,7 @@ impl NativeBot {
     }
 
     fn community_banned(&self, community_id: String) -> Vec<String> {
+        let _rt = crate::rt();
         self.bot.community(community_id).banned()
     }
 
@@ -930,6 +958,7 @@ impl NativeBot {
     }
 
     fn community_raid_report(&self, community_id: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.bot.community(community_id).raid_report().map(Json).map_err(err)
     }
 
@@ -945,6 +974,7 @@ impl NativeBot {
     }
 
     fn community_invite_links(&self, community_id: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.bot.community(community_id).invite_links().map(|v| json_of(&v)).map_err(err)
     }
 
@@ -977,6 +1007,7 @@ impl NativeBot {
     // ---- roles ----
 
     fn community_roles(&self, community_id: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.bot.community(community_id).roles().map(|r| json_of(&r)).map_err(err)
     }
 
@@ -998,6 +1029,7 @@ impl NativeBot {
     }
 
     fn community_everyone_permissions(&self, community_id: String) -> PyResult<Option<u64>> {
+        let _rt = crate::rt();
         self.bot.community(community_id).everyone_permissions().map(|p| p.map(|p| p.0)).map_err(err)
     }
 
@@ -1007,10 +1039,12 @@ impl NativeBot {
     }
 
     fn role_info(&self, community_id: String, role_id: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.bot.community(community_id).role(role_id).info().map(|r| json_of(&r)).map_err(err)
     }
 
     fn role_holders(&self, community_id: String, role_id: String) -> PyResult<Vec<String>> {
+        let _rt = crate::rt();
         self.bot.community(community_id).role(role_id).holders().map_err(err)
     }
 
@@ -1030,6 +1064,7 @@ impl NativeBot {
     // ---- categories ----
 
     fn community_categories(&self, community_id: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.bot.community(community_id).categories().map(|v| json_of(&v)).map_err(err)
     }
 
@@ -1039,10 +1074,12 @@ impl NativeBot {
     }
 
     fn category_info(&self, community_id: String, category_id: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.bot.community(community_id).category(category_id).info().map(|i| json_of(&i)).map_err(err)
     }
 
     fn category_channels(&self, community_id: String, category_id: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.bot.community(community_id).category(category_id).channels().map(|i| json_of(&i)).map_err(err)
     }
 
@@ -1072,10 +1109,12 @@ impl NativeBot {
     // ---- moderation state, relays, images, recovery ----
 
     fn community_timeouts(&self, community_id: String) -> PyResult<Vec<(String, u64)>> {
+        let _rt = crate::rt();
         self.bot.community(community_id).timeouts().map_err(err)
     }
 
     fn community_nicknames(&self, community_id: String) -> PyResult<Vec<(String, String)>> {
+        let _rt = crate::rt();
         self.bot.community(community_id).nicknames().map_err(err)
     }
 
@@ -1085,6 +1124,7 @@ impl NativeBot {
     }
 
     fn community_relays(&self, community_id: String) -> PyResult<Vec<String>> {
+        let _rt = crate::rt();
         self.bot.community(community_id).relays().map_err(err)
     }
 
@@ -1099,6 +1139,7 @@ impl NativeBot {
     }
 
     fn community_voice_relays(&self, community_id: String) -> PyResult<Vec<String>> {
+        let _rt = crate::rt();
         self.bot.community(community_id).voice_relays().map_err(err)
     }
 
@@ -1183,6 +1224,7 @@ impl NativeBot {
     }
 
     fn member_is_banned(&self, community_id: String, npub: String) -> bool {
+        let _rt = crate::rt();
         self.bot.community(community_id).member(npub).is_banned()
     }
 
@@ -1197,26 +1239,32 @@ impl NativeBot {
     }
 
     fn member_is_owner(&self, community_id: String, npub: String) -> bool {
+        let _rt = crate::rt();
         self.bot.community(community_id).member(npub).is_owner()
     }
 
     fn member_is_admin(&self, community_id: String, npub: String) -> PyResult<bool> {
+        let _rt = crate::rt();
         self.bot.community(community_id).member(npub).try_is_admin().map_err(err)
     }
 
     fn member_can(&self, community_id: String, npub: String, permission: u64) -> PyResult<bool> {
+        let _rt = crate::rt();
         self.bot.community(community_id).member(npub).try_can(permission).map_err(err)
     }
 
     fn member_can_read(&self, community_id: String, npub: String, channel_id: String) -> bool {
+        let _rt = crate::rt();
         self.bot.community(community_id).member(npub).can_read(&channel_id)
     }
 
     fn member_permissions(&self, community_id: String, npub: String) -> PyResult<u64> {
+        let _rt = crate::rt();
         self.bot.community(community_id).member(npub).permissions().map(|p| p.0).map_err(err)
     }
 
     fn member_roles(&self, community_id: String, npub: String) -> PyResult<Json> {
+        let _rt = crate::rt();
         self.bot.community(community_id).member(npub).roles().map(|r| json_of(&r)).map_err(err)
     }
 
@@ -1253,10 +1301,12 @@ impl NativeBot {
     }
 
     fn member_timed_out_until(&self, community_id: String, npub: String) -> PyResult<Option<u64>> {
+        let _rt = crate::rt();
         self.bot.community(community_id).member(npub).timed_out_until().map_err(err)
     }
 
     fn member_nickname(&self, community_id: String, npub: String) -> Option<String> {
+        let _rt = crate::rt();
         self.bot.community(community_id).member(npub).nickname()
     }
 
@@ -1274,6 +1324,7 @@ impl NativeBot {
     #[pyo3(signature = (app, join_when="opened".to_string(), idle_timeout=Some(180.0), quiet_timeout=Some(900.0), max_sessions=32, max_per_chat=4, by_hash=false))]
     #[allow(clippy::too_many_arguments)]
     fn register_xdc(&self, app: String, join_when: String, idle_timeout: Option<f64>, quiet_timeout: Option<f64>, max_sessions: usize, max_per_chat: usize, by_hash: bool) -> PyResult<u64> {
+        let _rt = crate::rt();
         use std::sync::atomic::Ordering;
         let id = self.next_xdc_handler.fetch_add(1, Ordering::Relaxed);
         let matcher = if by_hash { vector_sdk::XdcMatch::Hash(app) } else { vector_sdk::XdcMatch::from(app.as_str()) };
@@ -1342,6 +1393,7 @@ impl NativeBot {
 
     #[cfg(feature = "voice")]
     fn channel_voice_members(&self, id: String) -> Json {
+        let _rt = crate::rt();
         json_of(&self.ch(id, Some("community")).voice_members())
     }
 }

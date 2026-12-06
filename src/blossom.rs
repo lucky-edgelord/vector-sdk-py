@@ -11,7 +11,7 @@ fn key(url: &str) -> String {
 fn saved() {
     // Publishing the list spawns a task, so it needs the runtime even when Python calls in from
     // its own thread (a plain, non-async method).
-    let _rt = pyo3_async_runtimes::tokio::get_runtime().enter();
+    let _rt = crate::rt();
     bs::refresh_cache();
     bs::republish_blossom_servers_debounced();
 }
