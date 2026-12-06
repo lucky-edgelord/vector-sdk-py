@@ -135,6 +135,6 @@ def test_visualizer_starts_with_play_and_follows_presets():
         assert vc.visualizer.next_preset() == "Purple Haze"
         assert vc.visualizer.set_preset(7) == "7"
         vc.visualizer.stop()
-        assert call.started[-1] == "stopped"
+        assert call.started[-1] == "stopped" and vc.visualizer is None
 
     asyncio.run(run())
