@@ -8138,6 +8138,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "vector-milkdrop"
+version = "0.1.0"
+source = "git+https://github.com/lucky-edgelord/vector-milkdrop#873f463ab8714899b8d3926195152abf7474be95"
+dependencies = [
+ "tokio",
+ "vector_sdk",
+]
+
+[[package]]
 name = "vector-push"
 version = "0.1.0"
 source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#3eb678d1b901030503fa275a7df25abd50dcec15"
@@ -8178,6 +8187,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "vector-milkdrop",
  "vector_sdk",
 ]
 

@@ -249,6 +249,16 @@ while True:
 **screen**: sharper text at fewer frames a second, best for a desktop or code. The call adapts the size, frame rate and
 bitrate to each viewer's connection. A bot sends one video stream per call at a time.
 
+A MilkDrop-style **visualizer** for music (a clean-room engine, rendered headless on the CPU by
+[vector-milkdrop](https://github.com/lucky-edgelord/vector-milkdrop)): it shows as the bot's camera and follows
+whatever the voice client plays, in time with what listeners hear.
+
+```python
+vc.play(vector.FFmpegPCMAudio("song.mp3"), visualizer=True)   # or visualizer={"preset": "Vortex"}
+vc.visualizer.next_preset()                                  # or: await vc.start_visualizer(preset=3)
+print(vector.visualizer_presets())                           # Neon Bloom, Purple Haze, ... Sunrise
+```
+
 A virtual desktop for a bot on a server: `Xvfb :99 -screen 0 1280x720x24 &`, then start any window with `DISPLAY=:99`.
 
 ## Where files are stored (Blossom)
