@@ -97,11 +97,14 @@ class Client:
         webhook_base_url: Optional[str] = None,
         webhook_db: Optional[str] = None,
         reply_ordering: bool = True,
+        blossom_servers: Optional[Sequence[str]] = None,
         **options: Any,
     ):
         #: wait (at most ~2s) so a reply is timestamped after the message it answers; Vector sorts by whole
         #: seconds, so with even slight clock skew a fast reply can otherwise appear *above* the question
         self.reply_ordering = reply_ordering
+        #: Blossom servers to upload files to, applied at login (see :meth:`set_blossom_servers`)
+        self._blossom_servers = list(blossom_servers) if blossom_servers else None
         self._webhook_base_url = webhook_base_url
         self._webhook_db = webhook_db
         self._webhook_store_obj: Any = None
@@ -563,6 +566,33 @@ class Client:
     # lifecycle
     # ------------------------------------------------------------------------------------
 
+    # -- Blossom (where uploaded files are stored) --------------------------------------------
+
+    def blossom_servers(self) -> List[Dict[str, Any]]:
+        """Every Blossom server, Vector's defaults first: ``[{"url", "is_default", "is_custom", "enabled", ...}]``."""
+        return self._connection.native.blossom_servers()
+
+    def enabled_blossom_servers(self) -> List[str]:
+        """The servers uploads try, in order: yours first, then Vector's defaults that are on."""
+        return self._connection.native.blossom_enabled()
+
+    def add_blossom_server(self, url: str) -> str:
+        """Upload to ``url`` too (tried before the defaults). ``https://`` is assumed. Returns the URL used."""
+        return self._connection.native.add_blossom_server(url)
+
+    def remove_blossom_server(self, url: str) -> bool:
+        """Stop uploading to ``url``; a default server is switched off. False if it wasn't in use."""
+        return self._connection.native.remove_blossom_server(url)
+
+    def set_blossom_servers(self, urls: Sequence[str], *, keep_defaults: bool = False) -> List[str]:
+        """Upload only to ``urls``, in this order. ``keep_defaults=True`` keeps Vector's servers as fallbacks.
+        Can also be given at start: ``Client(blossom_servers=[...])``. Returns the servers now in use."""
+        return self._connection.native.set_blossom_servers(list(urls), keep_defaults)
+
+    def reset_blossom_servers(self) -> List[str]:
+        """Back to Vector's default servers only."""
+        return self._connection.native.reset_blossom_servers()
+
     async def login(self, token: Optional[str] = None, *, mnemonic: Optional[str] = None) -> None:
         """Log in with an ``nsec`` (the "token"), a seed phrase, or nothing (reuse the stored key)."""
         native_mod = _native_module()
@@ -586,6 +616,8 @@ class Client:
         state = self._connection
         state.native = native
         state.self_npub = native.npub
+        if self._blossom_servers:
+            native.set_blossom_servers(self._blossom_servers, False)
         try:
             prof = await native.cached_profile(native.npub)
         except Exception:

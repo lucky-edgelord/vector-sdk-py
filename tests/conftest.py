@@ -53,6 +53,33 @@ class FakeNative:
         self.member_roles_map = {MOD: ["r1"]}
         self.stopped = asyncio.Event()
 
+    # blossom
+    blossom: List[str] = []
+
+    def blossom_servers(self):
+        return [{"url": u, "enabled": True} for u in self.blossom]
+
+    def blossom_enabled(self):
+        return list(self.blossom)
+
+    def set_blossom_servers(self, urls, keep_defaults):
+        self.calls.append(("set_blossom_servers", list(urls), keep_defaults))
+        self.blossom = list(urls) + (["https://magnitude.vectorapp.io"] if keep_defaults else [])
+        return list(self.blossom)
+
+    def add_blossom_server(self, url):
+        self.blossom.insert(0, url)
+        return url
+
+    def remove_blossom_server(self, url):
+        had = url in self.blossom
+        self.blossom = [u for u in self.blossom if u != url]
+        return had
+
+    def reset_blossom_servers(self):
+        self.blossom = ["https://magnitude.vectorapp.io"]
+        return list(self.blossom)
+
     # lifecycle
     def subscription_ready(self) -> bool:
         return True

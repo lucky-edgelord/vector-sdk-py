@@ -5,6 +5,7 @@
 
 use pyo3::prelude::*;
 
+mod blossom;
 mod bot;
 mod convert;
 #[cfg(feature = "voice")]
