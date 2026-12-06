@@ -50,3 +50,54 @@ def test_video_calls_reach_the_native_layer():
 
 def test_video_names_are_exported():
     assert vector.VideoStream is VideoStream and vector.Camera is Camera
+
+
+class FakeAudioCall:
+    def __init__(self):
+        self.said, self.bitrates, self.left = [], [], 0.0
+
+    def set_bitrate(self, kbps):
+        self.bitrates.append(kbps)
+        return kbps
+
+    def say(self, pcm):
+        self.said.append(("mono", len(pcm)))
+        return True
+
+    def say_stereo(self, pcm):
+        self.said.append(("stereo", len(pcm)))
+        return True
+
+    def queued(self):
+        return 0.0
+
+    async def finished(self):
+        return True
+
+    def hush(self):
+        pass
+
+
+def test_play_sends_stereo_at_the_requested_bitrate():
+    from vector.voice import PCMAudio, STEREO_FRAME_BYTES, FRAME_BYTES
+
+    async def run():
+        call = FakeAudioCall()
+        vc = VoiceClient.__new__(VoiceClient)
+        vc._call, vc._player, vc._paused, vc.source = call, None, asyncio.Event(), None
+        vc._paused.set()
+        vc.is_connected = lambda: True
+        done = asyncio.Event()
+        vc.play(PCMAudio(bytes(STEREO_FRAME_BYTES * 30), stereo=True), after=lambda e: done.set(), bitrate=192)
+        await asyncio.wait_for(done.wait(), 5)
+        assert call.bitrates == [192]
+        assert {k for k, _ in call.said} == {"stereo"}
+        assert sum(n for _, n in call.said) == STEREO_FRAME_BYTES * 30
+        call.said.clear()
+        done.clear()
+        vc.play(PCMAudio(bytes(FRAME_BYTES * 3)), after=lambda e: done.set())
+        await asyncio.wait_for(done.wait(), 5)
+        assert call.bitrates == [192, 128]
+        assert {k for k, _ in call.said} == {"mono"}
+
+    asyncio.run(run())

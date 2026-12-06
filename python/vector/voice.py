@@ -22,11 +22,15 @@ _log = logging.getLogger("vector.voice")
 
 __all__ = ("VoiceClient", "VoiceProtocol", "VoiceState", "AudioSource", "PCMAudio", "FFmpegPCMAudio",
            "PCMVolumeTransformer", "Speech", "Utterances", "Transcriber", "tone", "level", "SAMPLE_RATE",
-           "FRAME_SAMPLES", "FRAME_BYTES", "VideoStream", "Camera")
+           "FRAME_SAMPLES", "FRAME_BYTES", "STEREO_FRAME_BYTES", "MAX_BITRATE", "VideoStream", "Camera")
 
 SAMPLE_RATE = 48_000
 FRAME_SAMPLES = 960
 FRAME_BYTES = FRAME_SAMPLES * 2
+#: One 20 ms stereo frame: left and right interleaved.
+STEREO_FRAME_BYTES = FRAME_BYTES * 2
+#: Opus bitrate a call may use, in kbit/s. Speech is fine at 64; music wants 128 or more.
+MAX_BITRATE = 320
 
 
 def _native():
@@ -72,12 +76,17 @@ class VoiceState:
 
 
 class AudioSource:
-    """Yields 20 ms PCM frames (``FRAME_BYTES`` each). Return ``b""`` when finished."""
+    """Yields 20 ms PCM frames (``FRAME_BYTES`` each, or ``STEREO_FRAME_BYTES`` when :meth:`is_stereo`).
+    Return ``b""`` when finished."""
 
     def read(self) -> bytes:
         raise NotImplementedError
 
     def is_opus(self) -> bool:
+        return False
+
+    def is_stereo(self) -> bool:
+        """Whether frames are stereo (left and right interleaved)."""
         return False
 
     def cleanup(self) -> None:
@@ -91,36 +100,43 @@ class AudioSource:
 
 
 class PCMAudio(AudioSource):
-    """Raw PCM from bytes or a binary stream."""
+    """Raw 48 kHz 16-bit PCM from bytes or a binary stream: mono, or ``stereo=True`` for interleaved L/R."""
 
-    def __init__(self, stream: Any):
+    def __init__(self, stream: Any, *, stereo: bool = False):
         self._buf = stream if isinstance(stream, (bytes, bytearray)) else None
         self._stream = None if self._buf is not None else stream
         self._pos = 0
+        self._stereo = stereo
+
+    def is_stereo(self) -> bool:
+        return self._stereo
 
     def read(self) -> bytes:
+        size = STEREO_FRAME_BYTES if self._stereo else FRAME_BYTES
         if self._buf is not None:
-            chunk = bytes(self._buf[self._pos:self._pos + FRAME_BYTES])
-            self._pos += FRAME_BYTES
+            chunk = bytes(self._buf[self._pos:self._pos + size])
+            self._pos += size
         else:
-            chunk = self._stream.read(FRAME_BYTES)
-        if len(chunk) < FRAME_BYTES:
+            chunk = self._stream.read(size)
+        if len(chunk) < size:
             return b""
         return chunk
 
 
 class FFmpegPCMAudio(PCMAudio):
-    """Any file ffmpeg can read (needs ``ffmpeg`` on PATH), decoded by the Rust SDK."""
+    """Any file ffmpeg can read (needs ``ffmpeg`` on PATH), decoded by the Rust SDK. Stereo unless
+    ``stereo=False`` (mono halves what's sent, which suits speech)."""
 
     def __init__(self, source: str, *, executable: str = "ffmpeg", before_options: Optional[str] = None,
-                 options: Optional[str] = None, **ignored: Any):
-        super().__init__(b"")
+                 options: Optional[str] = None, stereo: bool = True, **ignored: Any):
+        super().__init__(b"", stereo=stereo)
         self.source = str(source)
         self._loaded = False
 
     async def load(self) -> None:
         if not self._loaded:
-            self._buf = await _native().decode_with_ffmpeg(self.source)
+            n = _native()
+            self._buf = await (n.decode_stereo_with_ffmpeg if self._stereo else n.decode_with_ffmpeg)(self.source)
             self._pos = 0
             self._loaded = True
 
@@ -135,6 +151,9 @@ class PCMVolumeTransformer(AudioSource):
 
     async def load(self) -> None:
         await self.original.load()
+
+    def is_stereo(self) -> bool:
+        return self.original.is_stereo()
 
     def read(self) -> bytes:
         import array
@@ -305,6 +324,22 @@ class VoiceClient(VoiceProtocol):
         """Stop talking now (drop the queue)."""
         self._call.hush()
 
+    def say_stereo(self, pcm: bytes) -> bool:
+        """Queue raw stereo PCM (48 kHz 16-bit, left and right interleaved) to play (returns at once)."""
+        return self._call.say_stereo(pcm)
+
+    async def say_stereo_and_wait(self, pcm: bytes) -> bool:
+        return await self._call.say_stereo_and_wait(pcm)
+
+    @property
+    def bitrate(self) -> int:
+        """The Opus bitrate in kbit/s: 64 until set. Speech is fine at 64; music wants 128 or more."""
+        return self._call.bitrate
+
+    def set_bitrate(self, kbps: int) -> int:
+        """Set the Opus bitrate in kbit/s (8 to 320). Returns the rate set."""
+        return self._call.set_bitrate(int(kbps))
+
     async def play_video(self, source: str, *, loop: bool = False, audio: Optional[bool] = None) -> VideoStream:
         """Play a video as the bot's camera, with its sound.
 
@@ -324,12 +359,16 @@ class VoiceClient(VoiceProtocol):
     def play(self, source: AudioSource, *, after: Optional[Callable[[Optional[Exception]], Any]] = None,
              application: str = "audio", bitrate: int = 128, fec: bool = True, expected_packet_loss: float = 0.15,
              bandwidth: str = "full", signal_type: str = "auto") -> None:
-        """Play an :class:`AudioSource` (discord.py signature)."""
+        """Play an :class:`AudioSource` (discord.py signature). ``bitrate`` (kbit/s, default 128) is applied
+        to the call; stereo sources such as :class:`FFmpegPCMAudio` play in stereo."""
         if self.is_playing():
             from .errors import ClientException
 
             raise ClientException("Already playing audio.")
         self.source = source
+        if bitrate:
+            self._call.set_bitrate(int(bitrate))
+        say = self._call.say_stereo if source.is_stereo() else self._call.say
 
         async def runner() -> None:
             error: Optional[Exception] = None
@@ -345,7 +384,7 @@ class VoiceClient(VoiceProtocol):
                         chunk.append(frame)
                     if not chunk:
                         break
-                    self._call.say(b"".join(chunk))
+                    say(b"".join(chunk))
                     while self._call.queued() > 0.6:
                         await asyncio.sleep(0.1)
                 await self._call.finished()

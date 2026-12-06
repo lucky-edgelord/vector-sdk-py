@@ -167,6 +167,26 @@ impl NativeVoiceCall {
         })
     }
 
+    /// Queue 48 kHz stereo PCM, interleaved left then right (returns at once).
+    fn say_stereo(&self, pcm: &[u8]) -> bool {
+        self.call.say_stereo(&bytes_to_pcm(pcm))
+    }
+
+    fn say_stereo_and_wait<'py>(&self, py: Python<'py>, pcm: &[u8]) -> PyResult<Bound<'py, PyAny>> {
+        let (call, pcm) = (self.call.clone(), bytes_to_pcm(pcm));
+        fut!(py, Ok(call.say_stereo_and_wait(&pcm).await))
+    }
+
+    /// Set the Opus bitrate in kbit/s (clamped to 8..=320); returns the rate set.
+    fn set_bitrate(&self, kbps: u32) -> u32 {
+        self.call.set_bitrate(kbps)
+    }
+
+    #[getter]
+    fn bitrate(&self) -> u32 {
+        self.call.bitrate()
+    }
+
     fn set_muted(&self, on: bool) -> PyResult<()> {
         self.call.set_muted(on).map_err(err)
     }
@@ -241,6 +261,12 @@ pub fn level(pcm: &[u8]) -> f32 {
 #[pyfunction]
 pub fn decode_with_ffmpeg(py: Python<'_>, path: String) -> PyResult<Bound<'_, PyAny>> {
     fut!(py, vector_sdk::voice::decode_with_ffmpeg(path).await.map(|p| Bytes(pcm_to_bytes(&p))).map_err(err))
+}
+
+/// Decode any audio file ffmpeg can read into 48 kHz stereo PCM bytes, interleaved.
+#[pyfunction]
+pub fn decode_stereo_with_ffmpeg(py: Python<'_>, path: String) -> PyResult<Bound<'_, PyAny>> {
+    fut!(py, vector_sdk::voice::decode_stereo_with_ffmpeg(path).await.map(|p| Bytes(pcm_to_bytes(&p))).map_err(err))
 }
 
 pub const SAMPLE_RATE: u32 = vector_sdk::voice::SAMPLE_RATE;
