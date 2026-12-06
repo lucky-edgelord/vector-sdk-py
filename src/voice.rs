@@ -71,18 +71,22 @@ impl NativeVideo {
     /// Send one picture (RGBA by default, or "i420"). False once stopped.
     #[pyo3(signature = (picture, format = "rgba"))]
     fn push(&self, picture: &[u8], format: &str) -> PyResult<bool> {
+        let _rt = crate::rt();
         let f = self.frames.as_ref().ok_or_else(|| pyo3::exceptions::PyTypeError::new_err("only a camera from start_camera takes pictures"))?;
         Ok(if format == "i420" { f.push_i420(picture) } else { f.push_rgba(picture) })
     }
     #[getter]
     fn ended(&self) -> bool {
+        let _rt = crate::rt();
         self.share.lock().unwrap().as_ref().map_or(true, |s| s.ended())
     }
     #[getter]
     fn frames_sent(&self) -> u32 {
+        let _rt = crate::rt();
         self.share.lock().unwrap().as_ref().map_or(0, |s| s.frames_sent())
     }
     fn stop(&self) {
+        let _rt = crate::rt();
         self.share.lock().unwrap().take();
     }
 }
@@ -119,6 +123,7 @@ impl NativeSpeech {
 impl NativeVoiceCall {
     #[getter]
     fn channel_id(&self) -> String {
+        let _rt = crate::rt();
         self.call.channel_id().to_string()
     }
 
@@ -130,6 +135,7 @@ impl NativeVoiceCall {
 
     /// Queue PCM to play. False once the call has ended.
     fn say(&self, pcm: &[u8]) -> bool {
+        let _rt = crate::rt();
         let pcm = bytes_to_pcm(pcm);
         self.visualize(&pcm, 1);
         self.call.say(&pcm)
@@ -148,16 +154,19 @@ impl NativeVoiceCall {
     }
 
     fn ended(&self) -> bool {
+        let _rt = crate::rt();
         self.call.ended()
     }
 
     /// Seconds of audio still queued.
     fn queued(&self) -> f64 {
+        let _rt = crate::rt();
         self.call.queued().as_secs_f64()
     }
 
     /// Drop whatever is queued (stop talking now).
     fn hush(&self) {
+        let _rt = crate::rt();
         self.call.hush();
         #[cfg(feature = "video")]
         if let Some(live) = self.visualizer.lock().unwrap().as_ref() {
@@ -187,6 +196,7 @@ impl NativeVoiceCall {
     #[cfg(feature = "video")]
     #[pyo3(signature = (preset = None, step = None))]
     fn visualizer_preset(&self, preset: Option<String>, step: Option<String>) -> PyResult<&'static str> {
+        let _rt = crate::rt();
         let slot = self.visualizer.lock().unwrap();
         let live = slot.as_ref().ok_or_else(|| pyo3::exceptions::PyRuntimeError::new_err("no visualizer: start_visualizer() first"))?;
         match (preset, step.as_deref()) {
@@ -200,18 +210,22 @@ impl NativeVoiceCall {
 
     #[cfg(feature = "video")]
     fn stop_visualizer(&self) {
+        let _rt = crate::rt();
         self.visualizer.lock().unwrap().take();
     }
 
     fn connected(&self) -> usize {
+        let _rt = crate::rt();
         self.call.connected()
     }
 
     fn moved_to(&self) -> Option<String> {
+        let _rt = crate::rt();
         self.call.moved_to()
     }
 
     fn state(&self) -> Option<Json> {
+        let _rt = crate::rt();
         self.call.state().map(|s| json_of(&s))
     }
 
@@ -245,6 +259,7 @@ impl NativeVoiceCall {
 
     /// Queue 48 kHz stereo PCM, interleaved left then right (returns at once).
     fn say_stereo(&self, pcm: &[u8]) -> bool {
+        let _rt = crate::rt();
         let pcm = bytes_to_pcm(pcm);
         self.visualize(&pcm, 2);
         self.call.say_stereo(&pcm)
@@ -258,19 +273,23 @@ impl NativeVoiceCall {
 
     /// Set the Opus bitrate in kbit/s (clamped to 8..=320); returns the rate set.
     fn set_bitrate(&self, kbps: u32) -> u32 {
+        let _rt = crate::rt();
         self.call.set_bitrate(kbps)
     }
 
     #[getter]
     fn bitrate(&self) -> u32 {
+        let _rt = crate::rt();
         self.call.bitrate()
     }
 
     fn set_muted(&self, on: bool) -> PyResult<()> {
+        let _rt = crate::rt();
         self.call.set_muted(on).map_err(err)
     }
 
     fn set_deafened(&self, on: bool) -> PyResult<()> {
+        let _rt = crate::rt();
         self.call.set_deafened(on).map_err(err)
     }
 
@@ -318,10 +337,12 @@ impl NativeUtterances {
 
     /// Feed a frame; returns `(npub, pcm)` when someone finished a sentence.
     fn push(&self, speech: &NativeSpeech) -> Option<(Option<String>, Bytes)> {
+        let _rt = crate::rt();
         self.inner.lock().unwrap().push(speech.inner.clone()).map(utterance_py)
     }
 
     fn flush(&self) -> Vec<(Option<String>, Bytes)> {
+        let _rt = crate::rt();
         self.inner.lock().unwrap().flush().into_iter().map(utterance_py).collect()
     }
 }
