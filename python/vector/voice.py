@@ -22,7 +22,7 @@ _log = logging.getLogger("vector.voice")
 
 __all__ = ("VoiceClient", "VoiceProtocol", "VoiceState", "AudioSource", "PCMAudio", "FFmpegPCMAudio",
            "PCMVolumeTransformer", "Speech", "Utterances", "Transcriber", "tone", "level", "SAMPLE_RATE",
-           "FRAME_SAMPLES", "FRAME_BYTES")
+           "FRAME_SAMPLES", "FRAME_BYTES", "VideoStream", "Camera")
 
 SAMPLE_RATE = 48_000
 FRAME_SAMPLES = 960
@@ -192,6 +192,43 @@ class Transcriber:
         return await self._inner.transcribe(pcm)
 
 
+class VideoStream:
+    """A video being sent into the call. ``await stream.wait()`` until it ends, ``stream.stop()`` to end it."""
+
+    def __init__(self, native_video: Any):
+        self._video = native_video
+
+    @property
+    def ended(self) -> bool:
+        """Whether the source finished (a file ended, a stream dropped) or the video was stopped."""
+        return self._video.ended
+
+    @property
+    def frames_sent(self) -> int:
+        return self._video.frames_sent
+
+    async def wait(self) -> None:
+        """Wait until the source ends or the video is stopped."""
+        while not self._video.ended:
+            await asyncio.sleep(1)
+
+    def stop(self) -> None:
+        self._video.stop()
+
+
+class Camera(VideoStream):
+    """A camera you draw yourself (an avatar, a game, a renderer). ``camera.push(rgba)`` each picture."""
+
+    def __init__(self, native_video: Any, width: int, height: int):
+        super().__init__(native_video)
+        self.width, self.height = width, height
+
+    def push(self, picture: bytes, *, format: str = "rgba") -> bool:
+        """Send one picture: RGBA (4 bytes a pixel, row by row) or ``format="i420"``. False once stopped.
+        Works with PIL (``image.convert("RGBA").tobytes()``) and numpy (``array.tobytes()``)."""
+        return self._video.push(bytes(picture), format)
+
+
 class VoiceProtocol:
     def __init__(self, client: "Client", channel: "VoiceChannel"):
         self.client = client
@@ -267,6 +304,22 @@ class VoiceClient(VoiceProtocol):
     def hush(self) -> None:
         """Stop talking now (drop the queue)."""
         self._call.hush()
+
+    async def play_video(self, source: str, *, loop: bool = False, audio: Optional[bool] = None) -> VideoStream:
+        """Play a video as the bot's camera, with its sound.
+
+        ``source`` is a file path, a stream URL (``srt://``, ``rtmp://``, ``rtsp://``, an HLS ``.m3u8``),
+        or an X display such as an Xvfb screen (``":99"``). Needs ``ffmpeg`` on PATH.
+        """
+        return VideoStream(await self._call.play_video(source, False, loop, audio))
+
+    async def share_screen(self, source: str, *, loop: bool = False, audio: Optional[bool] = None) -> VideoStream:
+        """Like :meth:`play_video`, but as a shared screen: sharper text, fewer frames. For a desktop or code."""
+        return VideoStream(await self._call.play_video(source, True, loop, audio))
+
+    async def start_camera(self, width: int, height: int, *, screen: bool = False) -> Camera:
+        """A camera you draw yourself: ``camera.push(rgba_bytes)`` for each picture. Width and height must be even."""
+        return Camera(await self._call.start_camera(width, height, screen), width, height)
 
     def play(self, source: AudioSource, *, after: Optional[Callable[[Optional[Exception]], Any]] = None,
              application: str = "audio", bitrate: int = 128, fec: bool = True, expected_packet_loss: float = 0.15,

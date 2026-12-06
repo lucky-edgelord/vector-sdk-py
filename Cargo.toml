@@ -13,8 +13,10 @@ crate-type = ["cdylib"]
 [features]
 # Voice Channels and Mini Apps are on by default. Speech-to-text, Tor and I2P are opt-in:
 #   pip install . --config-settings=build-args="--features whisper"
-default = ["voice", "xdc"]
+default = ["voice", "video", "xdc"]
 voice = ["vector_sdk/voice"]
+# Cameras and shared screens in voice calls (OpenH264, built from source; ffmpeg at runtime).
+video = ["voice", "vector_sdk/video"]
 xdc = ["vector_sdk/xdc"]
 whisper = ["voice", "vector_sdk/whisper"]
 tor = ["vector_sdk/tor"]
@@ -32,3 +34,7 @@ serde_json = "1"
 lto = "thin"
 codegen-units = 4
 strip = true
+
+# Headless video isn't in a published vector_sdk yet: build from the branch its upstream PR comes from.
+[patch.crates-io]
+vector_sdk = { git = "https://github.com/lucky-edgelord/vector", branch = "headless-video" }
