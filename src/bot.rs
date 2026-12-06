@@ -330,6 +330,28 @@ impl NativeBot {
         self.bot.subscription_ready()
     }
 
+    /// Every Blossom server and whether it's on.
+    fn blossom_servers(&self) -> Json {
+        Json(crate::blossom::list())
+    }
+    /// The Blossom servers uploads try, in order.
+    fn blossom_enabled(&self) -> Vec<String> {
+        crate::blossom::enabled()
+    }
+    fn add_blossom_server(&self, url: &str) -> PyResult<String> {
+        crate::blossom::add(url).map_err(PyValueError::new_err)
+    }
+    fn remove_blossom_server(&self, url: &str) -> PyResult<bool> {
+        crate::blossom::remove(url).map_err(PyValueError::new_err)
+    }
+    #[pyo3(signature = (urls, keep_defaults = false))]
+    fn set_blossom_servers(&self, urls: Vec<String>, keep_defaults: bool) -> PyResult<Vec<String>> {
+        crate::blossom::set(&urls, keep_defaults).map_err(PyValueError::new_err)
+    }
+    fn reset_blossom_servers(&self) -> PyResult<Vec<String>> {
+        crate::blossom::reset().map_err(PyValueError::new_err)
+    }
+
     /// Start the SDK listener. Resolves when the bot disconnects. Events go to `next_event()`.
     fn start<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let bot = self.bot.clone();

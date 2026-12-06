@@ -251,6 +251,25 @@ bitrate to each viewer's connection. A bot sends one video stream per call at a 
 
 A virtual desktop for a bot on a server: `Xvfb :99 -screen 0 1280x720x24 &`, then start any window with `DISPLAY=:99`.
 
+## Where files are stored (Blossom)
+
+Files the bot sends are encrypted and uploaded to [Blossom](https://github.com/hzrd149/blossom) servers. By default
+that's Vector's own list; choose yours instead:
+
+```python
+client = vector.Client(blossom_servers=["https://files.example.com"])   # only these, in this order
+
+client.add_blossom_server("https://backup.example.com")         # tried before the defaults
+client.set_blossom_servers(["https://files.example.com"], keep_defaults=True)  # Vector's as fallbacks
+client.remove_blossom_server("https://blossom.primal.net")      # a default can be switched off too
+print(client.enabled_blossom_servers())                         # what uploads will try, in order
+client.reset_blossom_servers()                                  # back to Vector's defaults
+```
+
+There's no access token: Blossom servers authenticate each upload with a signature from the bot's own key. For a
+private server, allow the bot's npub there. The list is saved per account and published like the desktop app's
+Media Servers setting.
+
 ## Mini Apps (WebXDC)
 
 ```python
