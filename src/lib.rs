@@ -38,6 +38,8 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add_class::<voice::NativeUtterances>()?;
         #[cfg(feature = "video")]
         m.add_class::<voice::NativeVideo>()?;
+        #[cfg(feature = "video")]
+        m.add_function(wrap_pyfunction!(voice::visualizer_presets, m)?)?;
         m.add_function(wrap_pyfunction!(voice::tone, m)?)?;
         m.add_function(wrap_pyfunction!(voice::level, m)?)?;
         m.add_function(wrap_pyfunction!(voice::decode_with_ffmpeg, m)?)?;

@@ -59,7 +59,7 @@ from .ui import ButtonStyle, Interaction, InteractionResponse, InteractionType, 
 from .user import BaseUser, ClientUser, Member, Profile, User
 from .voice import (
     AudioSource, FFmpegOpusAudio, FFmpegPCMAudio, PCMAudio, PCMVolumeTransformer, Speech, Transcriber, Utterances,
-    Camera, VideoStream, VoiceClient, VoiceProtocol, VoiceState,
+    Camera, VideoStream, Visualizer, VoiceClient, VoiceProtocol, VoiceState, visualizer_presets,
 )
 from .xdc import XdcApp, XdcEvent, XdcManifest, XdcPeer, XdcSession
 

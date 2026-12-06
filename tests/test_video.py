@@ -101,3 +101,40 @@ def test_play_sends_stereo_at_the_requested_bitrate():
         assert {k for k, _ in call.said} == {"mono"}
 
     asyncio.run(run())
+
+
+def test_visualizer_starts_with_play_and_follows_presets():
+    from vector.voice import PCMAudio, STEREO_FRAME_BYTES, Visualizer
+
+    class VizCall(FakeAudioCall):
+        def __init__(self):
+            super().__init__()
+            self.started = []
+
+        async def start_visualizer(self, width, height, preset, screen):
+            self.started.append((width, height, preset, screen))
+            return preset or "Neon Bloom"
+
+        def visualizer_preset(self, preset, step):
+            return preset or ("Purple Haze" if step == "next" else "Sunrise")
+
+        def stop_visualizer(self):
+            self.started.append("stopped")
+
+    async def run():
+        call = VizCall()
+        vc = VoiceClient.__new__(VoiceClient)
+        vc._call, vc._player, vc._paused, vc.source, vc.visualizer = call, None, asyncio.Event(), None, None
+        vc._paused.set()
+        vc.is_connected = lambda: True
+        done = asyncio.Event()
+        vc.play(PCMAudio(bytes(STEREO_FRAME_BYTES * 5), stereo=True), after=lambda e: done.set(), visualizer={"preset": "Vortex"})
+        await asyncio.wait_for(done.wait(), 5)
+        assert call.started == [(640, 360, "Vortex", False)]
+        assert isinstance(vc.visualizer, Visualizer) and vc.visualizer.preset == "Vortex"
+        assert vc.visualizer.next_preset() == "Purple Haze"
+        assert vc.visualizer.set_preset(7) == "7"
+        vc.visualizer.stop()
+        assert call.started[-1] == "stopped"
+
+    asyncio.run(run())

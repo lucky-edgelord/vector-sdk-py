@@ -22,7 +22,7 @@ _log = logging.getLogger("vector.voice")
 
 __all__ = ("VoiceClient", "VoiceProtocol", "VoiceState", "AudioSource", "PCMAudio", "FFmpegPCMAudio",
            "PCMVolumeTransformer", "Speech", "Utterances", "Transcriber", "tone", "level", "SAMPLE_RATE",
-           "FRAME_SAMPLES", "FRAME_BYTES", "STEREO_FRAME_BYTES", "MAX_BITRATE", "VideoStream", "Camera")
+           "FRAME_SAMPLES", "FRAME_BYTES", "STEREO_FRAME_BYTES", "MAX_BITRATE", "VideoStream", "Camera", "Visualizer", "visualizer_presets")
 
 SAMPLE_RATE = 48_000
 FRAME_SAMPLES = 960
@@ -248,6 +248,36 @@ class Camera(VideoStream):
         return self._video.push(bytes(picture), format)
 
 
+class Visualizer:
+    """A MilkDrop-style visualizer shown as the bot's camera. Whatever the voice client plays drives it,
+    in time with what listeners hear. Names of the presets: :func:`visualizer_presets`."""
+
+    def __init__(self, native_call: Any, preset: str):
+        self._call = native_call
+        self.preset = preset
+
+    def set_preset(self, preset: Any) -> str:
+        """Morph to a preset, by name (``"Vortex"``) or number."""
+        self.preset = self._call.visualizer_preset(str(preset), None)
+        return self.preset
+
+    def next_preset(self) -> str:
+        self.preset = self._call.visualizer_preset(None, "next")
+        return self.preset
+
+    def previous_preset(self) -> str:
+        self.preset = self._call.visualizer_preset(None, "previous")
+        return self.preset
+
+    def stop(self) -> None:
+        self._call.stop_visualizer()
+
+
+def visualizer_presets() -> List[str]:
+    """Every visualizer preset's name, in order."""
+    return list(_native().visualizer_presets())
+
+
 class VoiceProtocol:
     def __init__(self, client: "Client", channel: "VoiceChannel"):
         self.client = client
@@ -264,6 +294,7 @@ class VoiceClient(VoiceProtocol):
         self._paused = asyncio.Event()
         self._paused.set()
         self.source: Optional[AudioSource] = None
+        self.visualizer: Optional["Visualizer"] = None
 
     @property
     def guild(self):
@@ -352,15 +383,24 @@ class VoiceClient(VoiceProtocol):
         """Like :meth:`play_video`, but as a shared screen: sharper text, fewer frames. For a desktop or code."""
         return VideoStream(await self._call.play_video(source, True, loop, audio))
 
+    async def start_visualizer(self, *, width: int = 640, height: int = 360, preset: Any = None,
+                               screen: bool = False) -> Visualizer:
+        """Show a MilkDrop-style visualizer as the bot's camera. From then on whatever this voice client
+        plays (``play``, ``say``, ``say_stereo``) drives it, in time with what listeners hear."""
+        name = await self._call.start_visualizer(width, height, None if preset is None else str(preset), screen)
+        self.visualizer = Visualizer(self._call, name)
+        return self.visualizer
+
     async def start_camera(self, width: int, height: int, *, screen: bool = False) -> Camera:
         """A camera you draw yourself: ``camera.push(rgba_bytes)`` for each picture. Width and height must be even."""
         return Camera(await self._call.start_camera(width, height, screen), width, height)
 
     def play(self, source: AudioSource, *, after: Optional[Callable[[Optional[Exception]], Any]] = None,
              application: str = "audio", bitrate: int = 128, fec: bool = True, expected_packet_loss: float = 0.15,
-             bandwidth: str = "full", signal_type: str = "auto") -> None:
+             bandwidth: str = "full", signal_type: str = "auto", visualizer: Any = False) -> None:
         """Play an :class:`AudioSource` (discord.py signature). ``bitrate`` (kbit/s, default 128) is applied
-        to the call; stereo sources such as :class:`FFmpegPCMAudio` play in stereo."""
+        to the call; stereo sources such as :class:`FFmpegPCMAudio` play in stereo. ``visualizer=True`` (or a
+        dict of :meth:`start_visualizer` options) shows a MilkDrop-style visualizer while it plays."""
         if self.is_playing():
             from .errors import ClientException
 
@@ -373,6 +413,8 @@ class VoiceClient(VoiceProtocol):
         async def runner() -> None:
             error: Optional[Exception] = None
             try:
+                if visualizer and getattr(self, "visualizer", None) is None:
+                    await self.start_visualizer(**(visualizer if isinstance(visualizer, dict) else {}))
                 await source.load()
                 while self.is_connected():
                     await self._paused.wait()

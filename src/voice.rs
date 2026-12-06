@@ -18,12 +18,43 @@ macro_rules! fut {
 #[pyclass(module = "vector._native")]
 pub struct NativeVoiceCall {
     call: Arc<VoiceCall>,
+    /// The visualizer on this call's camera; it is fed what the call says.
+    #[cfg(feature = "video")]
+    visualizer: Arc<std::sync::Mutex<Option<vector_milkdrop::sdk::Live>>>,
 }
 
 impl NativeVoiceCall {
     pub fn new(call: VoiceCall) -> Self {
-        NativeVoiceCall { call: Arc::new(call) }
+        NativeVoiceCall {
+            call: Arc::new(call),
+            #[cfg(feature = "video")]
+            visualizer: Default::default(),
+        }
     }
+
+    #[allow(unused_variables)]
+    fn visualize(&self, pcm: &[i16], channels: u16) {
+        #[cfg(feature = "video")]
+        if let Some(live) = self.visualizer.lock().unwrap().as_ref() {
+            live.audio(pcm, channels);
+        }
+    }
+}
+
+#[cfg(feature = "video")]
+fn pick_preset(live: &vector_milkdrop::sdk::Live, preset: &str) -> PyResult<()> {
+    if !live.set_preset_by_name(preset) {
+        let i: i64 = preset.parse().map_err(|_| pyo3::exceptions::PyValueError::new_err(format!("no preset {preset:?}")))?;
+        live.set_preset(i);
+    }
+    Ok(())
+}
+
+/// Every visualizer preset's name, in order.
+#[cfg(feature = "video")]
+#[pyfunction]
+pub fn visualizer_presets() -> Vec<&'static str> {
+    vector_milkdrop::Visualizer::preset_names()
 }
 
 /// A camera or screen being sent. `frames` when the program draws the pictures itself.
@@ -99,12 +130,15 @@ impl NativeVoiceCall {
 
     /// Queue PCM to play. False once the call has ended.
     fn say(&self, pcm: &[u8]) -> bool {
-        self.call.say(&bytes_to_pcm(pcm))
+        let pcm = bytes_to_pcm(pcm);
+        self.visualize(&pcm, 1);
+        self.call.say(&pcm)
     }
 
     fn say_and_wait<'py>(&self, py: Python<'py>, pcm: &[u8]) -> PyResult<Bound<'py, PyAny>> {
         let call = self.call.clone();
         let pcm = bytes_to_pcm(pcm);
+        self.visualize(&pcm, 1);
         fut!(py, Ok(call.say_and_wait(&pcm).await))
     }
 
@@ -124,7 +158,49 @@ impl NativeVoiceCall {
 
     /// Drop whatever is queued (stop talking now).
     fn hush(&self) {
-        self.call.hush()
+        self.call.hush();
+        #[cfg(feature = "video")]
+        if let Some(live) = self.visualizer.lock().unwrap().as_ref() {
+            live.hush();
+        }
+    }
+
+    /// Show a MilkDrop-style visualizer as the camera (or the screen); what the call says drives it.
+    #[cfg(feature = "video")]
+    #[pyo3(signature = (width = 640, height = 360, preset = None, screen = false))]
+    fn start_visualizer<'py>(&self, py: Python<'py>, width: u32, height: u32, preset: Option<String>, screen: bool) -> PyResult<Bound<'py, PyAny>> {
+        let (call, slot) = (self.call.clone(), self.visualizer.clone());
+        fut!(py, {
+            slot.lock().unwrap().take();
+            let kind = if screen { vector_sdk::voice::VideoKind::Screen } else { vector_sdk::voice::VideoKind::Camera };
+            let live = vector_milkdrop::sdk::Live::start_as(call, width, height, kind).await.map_err(err)?;
+            if let Some(p) = preset {
+                pick_preset(&live, &p)?;
+            }
+            let name = live.preset_name();
+            *slot.lock().unwrap() = Some(live);
+            Ok(name)
+        })
+    }
+
+    /// Morph the visualizer: `preset` by name or number, or `step` "next" / "previous". Returns its name.
+    #[cfg(feature = "video")]
+    #[pyo3(signature = (preset = None, step = None))]
+    fn visualizer_preset(&self, preset: Option<String>, step: Option<String>) -> PyResult<&'static str> {
+        let slot = self.visualizer.lock().unwrap();
+        let live = slot.as_ref().ok_or_else(|| pyo3::exceptions::PyRuntimeError::new_err("no visualizer: start_visualizer() first"))?;
+        match (preset, step.as_deref()) {
+            (Some(p), _) => pick_preset(live, &p)?,
+            (None, Some("next")) => live.next_preset(),
+            (None, Some(_)) => live.prev_preset(),
+            _ => {}
+        }
+        Ok(live.preset_name())
+    }
+
+    #[cfg(feature = "video")]
+    fn stop_visualizer(&self) {
+        self.visualizer.lock().unwrap().take();
     }
 
     fn connected(&self) -> usize {
@@ -169,11 +245,14 @@ impl NativeVoiceCall {
 
     /// Queue 48 kHz stereo PCM, interleaved left then right (returns at once).
     fn say_stereo(&self, pcm: &[u8]) -> bool {
-        self.call.say_stereo(&bytes_to_pcm(pcm))
+        let pcm = bytes_to_pcm(pcm);
+        self.visualize(&pcm, 2);
+        self.call.say_stereo(&pcm)
     }
 
     fn say_stereo_and_wait<'py>(&self, py: Python<'py>, pcm: &[u8]) -> PyResult<Bound<'py, PyAny>> {
         let (call, pcm) = (self.call.clone(), bytes_to_pcm(pcm));
+        self.visualize(&pcm, 2);
         fut!(py, Ok(call.say_stereo_and_wait(&pcm).await))
     }
 
@@ -196,6 +275,8 @@ impl NativeVoiceCall {
     }
 
     fn leave<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        #[cfg(feature = "video")]
+        self.visualizer.lock().unwrap().take();
         let call = self.call.clone();
         fut!(py, {
             call.hush();
