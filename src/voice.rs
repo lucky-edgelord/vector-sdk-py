@@ -26,6 +26,41 @@ impl NativeVoiceCall {
     }
 }
 
+/// A camera or screen being sent. `frames` when the program draws the pictures itself.
+#[cfg(feature = "video")]
+#[pyclass(module = "vector._native")]
+pub struct NativeVideo {
+    share: std::sync::Mutex<Option<vector_sdk::voice::VideoShare>>,
+    frames: Option<vector_sdk::voice::VideoFrames>,
+}
+
+#[cfg(feature = "video")]
+#[pymethods]
+impl NativeVideo {
+    /// Send one picture (RGBA by default, or "i420"). False once stopped.
+    #[pyo3(signature = (picture, format = "rgba"))]
+    fn push(&self, picture: &[u8], format: &str) -> PyResult<bool> {
+        let f = self.frames.as_ref().ok_or_else(|| pyo3::exceptions::PyTypeError::new_err("only a camera from start_camera takes pictures"))?;
+        Ok(if format == "i420" { f.push_i420(picture) } else { f.push_rgba(picture) })
+    }
+    #[getter]
+    fn ended(&self) -> bool {
+        self.share.lock().unwrap().as_ref().map_or(true, |s| s.ended())
+    }
+    #[getter]
+    fn frames_sent(&self) -> u32 {
+        self.share.lock().unwrap().as_ref().map_or(0, |s| s.frames_sent())
+    }
+    fn stop(&self) {
+        self.share.lock().unwrap().take();
+    }
+}
+
+#[cfg(feature = "video")]
+fn video_kind(screen: bool) -> vector_sdk::voice::VideoKind {
+    if screen { vector_sdk::voice::VideoKind::Screen } else { vector_sdk::voice::VideoKind::Camera }
+}
+
 /// One 20 ms frame one speaker said.
 #[pyclass(module = "vector._native")]
 #[derive(Clone)]
@@ -102,6 +137,34 @@ impl NativeVoiceCall {
 
     fn state(&self) -> Option<Json> {
         self.call.state().map(|s| json_of(&s))
+    }
+
+    /// Send `source` as the camera (or the screen): a file, a stream URL, or an X display like ":99".
+    #[cfg(feature = "video")]
+    #[pyo3(signature = (source, screen = false, r#loop = false, audio = None))]
+    fn play_video<'py>(&self, py: Python<'py>, source: String, screen: bool, r#loop: bool, audio: Option<bool>) -> PyResult<Bound<'py, PyAny>> {
+        use vector_sdk::voice::VideoSource;
+        let call = self.call.clone();
+        let file = !source.starts_with(':') && !source.contains("://");
+        let mut src = if file && r#loop { VideoSource::file(source, true) } else { VideoSource::parse(&source) };
+        if let Some(on) = audio {
+            src = src.with_audio(on);
+        }
+        fut!(py, {
+            let share = call.share_as(src, video_kind(screen)).await.map_err(err)?;
+            Ok(NativeVideo { share: std::sync::Mutex::new(Some(share)), frames: None })
+        })
+    }
+
+    /// A camera the program draws: push each picture to the returned video.
+    #[cfg(feature = "video")]
+    #[pyo3(signature = (width, height, screen = false))]
+    fn start_camera<'py>(&self, py: Python<'py>, width: u32, height: u32, screen: bool) -> PyResult<Bound<'py, PyAny>> {
+        let call = self.call.clone();
+        fut!(py, {
+            let (share, frames) = call.share_frames_as(width, height, video_kind(screen)).await.map_err(err)?;
+            Ok(NativeVideo { share: std::sync::Mutex::new(Some(share)), frames: Some(frames) })
+        })
     }
 
     fn set_muted(&self, on: bool) -> PyResult<()> {

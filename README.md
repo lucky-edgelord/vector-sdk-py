@@ -91,7 +91,7 @@ Most bots port by changing the imports:
 | `discord.ui.View`, `Button`, `Select`, `Modal` | `vector.ui.*` | built from reactions (below) |
 | `app_commands.CommandTree` | same | `tree.sync()` is a no-op |
 | `tasks.loop` | same | |
-| `VoiceChannel.connect()`, `vc.play(FFmpegPCMAudio(...))` | same | plus listening and transcription |
+| `VoiceChannel.connect()`, `vc.play(FFmpegPCMAudio(...))` | same | plus listening, transcription and video (`play_video`, `share_screen`, `start_camera`) |
 | `message.delete()` | same | your own messages are deleted, others' are hidden (moderation) |
 | `delete_after=` | same | also sets a NIP-40 expiry every client honours |
 | `ephemeral=True` | sent as a DM | |
@@ -217,7 +217,36 @@ async for member, pcm in vc.utterances():       # bots can listen, per speaker
 
 Audio is 48 kHz mono 16-bit PCM bytes. `vc.say(pcm)`, `vc.hush()`, `vc.listen()`, `vector.Utterances`,
 `vector.Transcriber("ggml-base.en.bin")` (whisper build), and `on_voice_state_update` with `self_video` / `self_stream` are all available.
-The Rust SDK doesn't support live video for bots, so neither does this library.
+
+### Video: a camera or a shared screen
+
+Bots can send video into a voice channel. Sources need `ffmpeg` on PATH.
+
+```python
+vc = await voice_channel.connect()
+
+video = await vc.play_video("movie.mp4")                 # as the bot's camera, with its sound
+await video.wait()                                        # or video.stop()
+
+await vc.play_video("srt://0.0.0.0:9000?mode=listener")  # live streams: srt, rtmp, rtsp, HLS (e.g. from OBS)
+await vc.share_screen(":99")                              # an Xvfb virtual desktop, sharp text
+await vc.play_video("intro.mp4", loop=True, audio=False)
+```
+
+Draw it yourself, for example an avatar, a game or a Live2D model rendered off-screen:
+
+```python
+camera = await vc.start_camera(640, 360)                 # even width and height
+while True:
+    camera.push(image.convert("RGBA").tobytes())          # PIL; numpy: frame.tobytes()
+    await asyncio.sleep(1 / 30)                           # up to 30 a second
+```
+
+`play_video` sends as a **camera**: smooth motion, best for videos, streams and avatars. `share_screen` sends as a
+**screen**: sharper text at fewer frames a second, best for a desktop or code. The call adapts the size, frame rate and
+bitrate to each viewer's connection. A bot sends one video stream per call at a time.
+
+A virtual desktop for a bot on a server: `Xvfb :99 -screen 0 1280x720x24 &`, then start any window with `DISPLAY=:99`.
 
 ## Mini Apps (WebXDC)
 
